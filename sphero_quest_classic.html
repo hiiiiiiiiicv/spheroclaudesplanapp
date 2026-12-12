@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sphero Quest Classic</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #07040f;
+    --blue: #2b6dff;
+    --blue2: #1747c9;
+    --deep: #0a1a66;
+    --pink: #ff2d9a;
+    --ink: #060818;
+    --text: #eaf0ff;
+    --dim: #8f9ad0;
+    --gold: #ffd54a;
+    --good: #4ade80;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; user-select: none; }
+
+  /* The whole screen is a fixed 500 x 375 stage that is scaled to fit the window. */
+  #stage {
+    position: absolute; left: 50%; top: 50%; width: 500px; height: 375px;
+    transform: translate(-50%, -50%) scale(1); transform-origin: center;
+    background:
+      radial-gradient(circle at 92% 8%, #3a0f4d 0, transparent 40%),
+      radial-gradient(circle at 5% 100%, #3a0a3a 0, transparent 38%),
+      #0b0618;
+    border-radius: 14px; overflow: hidden;
+  }
+  .abs { position: absolute; }
+
+  /* big blue driving circle */
+  #pad {
+    left: 30px; top: 68px; width: 232px; height: 232px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 45%, #1f6bff 0, #1550e0 45%, #0b2aa0 85%);
+    border: 8px solid #0b0f2e; box-shadow: 0 0 0 3px #2d58ff55, inset 0 0 40px #0a1a6688;
+    touch-action: none; cursor: grab;
+  }
+  #padIcon { left: 50%; top: 50%; transform: translate(-50%, -50%); opacity: .85; }
+  #knob {
+    position: absolute; width: 50px; height: 50px; left: 82px; top: 82px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff, #8fb4ff 50%, #3f6fff);
+    box-shadow: 0 0 18px #6f9bff; opacity: 0; transition: opacity .1s;
+  }
+  #pad.active #knob { opacity: 1; }
+  #padMsg {
+    left: 0; right: 0; top: 150px; text-align: center; font-size: 13px; color: #cfe0ff;
+    padding: 0 40px; pointer-events: none;
+  }
+  #padArrow { left: 50%; top: 50%; width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
+  #padArrow::before {
+    content: ""; position: absolute; left: -9px; top: -96px;
+    border-left: 9px solid transparent; border-right: 9px solid transparent;
+    border-bottom: 18px solid #fff; opacity: .9;
+  }
+
+  /* generic blue square buttons */
+  .btn {
+    background: linear-gradient(#3a7bff, #1b4fe0); border: 3px solid #0a1030; border-radius: 12px;
+    color: #fff; font: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 0 2px #3566ff55; padding: 0;
+  }
+  .btn:hover:not(:disabled) { filter: brightness(1.15); }
+  .btn:active:not(:disabled) { transform: scale(.96); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn svg { width: 70%; height: 70%; }
+
+  #palette { left: 0; top: 150px; width: 44px; height: 66px; border-radius: 0 14px 14px 0;
+    background: linear-gradient(#ff4fb0, #d4147a); border-left: 0; }
+  #palette input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+
+  /* name, logo, currency, connect */
+  #name { left: 120px; top: 3px; width: 100px; text-align: center; font-weight: 700; font-size: 15px; cursor: pointer; }
+  #logo { left: 232px; top: 4px; width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff;
+    display: flex; align-items: center; justify-content: center; }
+  #logo i { width: 8px; height: 12px; background: #fff; border-radius: 50%; margin: 0 2px; }
+  #coins { left: 335px; top: 40px; width: 110px; height: 62px; background: #000; border: 3px solid #2a2f55;
+    border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 36px; font-weight: 800;
+    font-style: italic; color: #fff; text-shadow: 0 0 10px #6f9bff; }
+  #coins small { font-size: 14px; margin-right: 6px; color: var(--gold); font-style: normal; }
+  #conn { left: 440px; top: 6px; width: 50px; height: 50px; border-radius: 50%; }
+  #conn.off { animation: pulse 1.4s infinite; }
+  #conn.on { box-shadow: 0 0 14px 3px #4ade80aa; border-color: #1b6b3a; }
+  @keyframes pulse { 50% { box-shadow: 0 0 16px 4px #ff2d9acc; } }
+
+  /* level */
+  #lvlBox { left: 26px; top: 20px; display: flex; gap: 6px; align-items: center; }
+  #lvlNum { width: 38px; height: 38px; font-size: 24px; font-weight: 800; }
+  #ticks { display: flex; gap: 3px; align-items: flex-end; height: 38px; }
+  #ticks span { width: 8px; background: #123a9c; border-radius: 2px; }
+  #ticks span.on { background: #4f8bff; box-shadow: 0 0 6px #4f8bff; }
+  #lvlTxt { font-size: 10px; color: var(--dim); position: absolute; left: 70px; top: 54px; width: 130px; }
+
+  /* aim + settings */
+  #aim { left: 215px; top: 42px; width: 56px; height: 44px; }
+  #aim.on { background: linear-gradient(#ff4fb0, #d4147a); }
+  #gear { left: 275px; top: 84px; width: 48px; height: 48px; border-radius: 50%; }
+
+  /* quest slots (three circles) */
+  .slot {
+    width: 30px; height: 30px; border-radius: 50%; border: 3px solid #ff3d6e; cursor: pointer;
+    background: conic-gradient(#ff3d6e var(--p, 0%), transparent 0);
+  }
+  .slot.done { border-color: var(--good); background: var(--good); }
+  .slot.empty { opacity: .4; }
+
+  /* boost */
+  #boost { left: 400px; top: 108px; width: 90px; height: 116px; background: #0f173d; border: 3px solid #0a1030;
+    border-radius: 14px; touch-action: none; cursor: pointer; }
+  #boost.hold { box-shadow: 0 0 14px #ffd54a; }
+  #boostIc { left: 8px; top: 6px; font-size: 30px; }
+  #boostBar { left: 52px; top: 8px; width: 22px; height: 78px; background: #060a22; border-radius: 6px;
+    display: flex; align-items: flex-end; overflow: hidden; border: 2px solid #2a3470; }
+  #boostFill { width: 100%; background: linear-gradient(#ffe27a, #ff9a2d); height: 100%; }
+  #boostPct { left: 0; right: 0; top: 88px; text-align: center; font-weight: 800; font-size: 18px; font-style: italic; }
+
+  /* emote buttons */
+  #emoteSel { left: 392px; top: 232px; width: 98px; height: 66px; flex-direction: column; gap: 0; }
+  #emoteSel .ic { font-size: 28px; line-height: 1; }
+  #emoteSel .nm { font-size: 11px; font-weight: 700; }
+  #emoteMenu { left: 392px; top: 304px; width: 54px; height: 54px; }
+  #emoteMenu svg { width: 55%; height: 55%; }
+
+  /* bottom-left controls */
+  #spin { left: 30px; top: 312px; width: 52px; height: 48px; font-size: 26px; }
+  #speedLbl { left: 296px; top: 326px; font-size: 13px; font-weight: 700; width: 60px; text-align: left; }
+  #turtle { left: 92px; top: 322px; font-size: 22px; }
+  #rabbit { left: 236px; top: 312px; width: 52px; height: 48px; font-size: 24px; }
+  #speedWrap { left: 116px; top: 324px; width: 116px; height: 26px; }
+  #speedWrap input { width: 100%; margin: 0; accent-color: #4f8bff; }
+
+  /* panels */
+  .panel {
+    position: absolute; left: 14px; top: 14px; right: 14px; bottom: 14px; z-index: 20;
+    background: #0d1233f2; border: 3px solid #2d58ff; border-radius: 14px; padding: 12px;
+    overflow-y: auto; display: none;
+  }
+  .panel.open { display: block; }
+  .panel h3 { margin: 0 0 8px; font-size: 16px; }
+  .panel .x { position: absolute; right: 8px; top: 8px; width: 28px; height: 28px; font-size: 14px; border-radius: 8px; }
+  .egrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+  .ecard { flex-direction: column; align-items: flex-start; padding: 8px; height: auto; text-align: left; gap: 1px; }
+  .ecard .ic { font-size: 22px; }
+  .ecard .nm { font-weight: 700; font-size: 13px; }
+  .ecard .ds { font-size: 10px; color: #cfe0ff; opacity: .85; }
+  .ecard.locked { filter: grayscale(.7) brightness(.7); }
+  .ecard.sel { box-shadow: 0 0 0 3px var(--gold); }
+  .q { border-top: 1px solid #25306a; padding: 6px 0; font-size: 12px; }
+  .q:first-of-type { border-top: 0; }
+  .q .t { display: flex; justify-content: space-between; font-weight: 700; }
+  .q .d { color: var(--dim); font-size: 11px; }
+  .q .b { height: 6px; background: #060a22; border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  .q .b div { height: 100%; background: #4f8bff; }
+  .q.done .t span:first-child { color: var(--good); }
+  .row { display: flex; gap: 8px; align-items: center; margin: 7px 0; font-size: 13px; flex-wrap: wrap; }
+  .panel input[type=text], .panel select {
+    background: #060a22; color: #fff; border: 2px solid #2a3470; border-radius: 6px; padding: 4px 6px; font: inherit; }
+  .panel button.pb { background: #1f3f9a; color: #fff; border: 2px solid #3566ff; border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  pre#log { background: #000; border: 1px solid #2a3470; padding: 5px; font-size: 10px; height: 90px; overflow: auto;
+    margin: 6px 0 0; white-space: pre-wrap; color: #8ab; }
+
+  #toast {
+    position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 30;
+    background: #1a2a7a; border: 2px solid #4f8bff; padding: 6px 12px; border-radius: 10px; font-size: 12px;
+    opacity: 0; transition: opacity .25s; pointer-events: none; text-align: center; max-width: 440px;
+  }
+  #toast.show { opacity: 1; }
+  #support { position: absolute; left: 20px; top: 360px; right: 20px; font-size: 10px; color: #fbbf24; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- top row -->
+  <div id="lvlBox" class="abs">
+    <div id="lvlNum" class="btn" style="cursor:default">1</div>
+    <div id="ticks"></div>
+  </div>
+  <div id="lvlTxt"></div>
+  <div id="name" class="abs">stevo</div>
+  <div id="logo" class="abs"><i></i><i></i></div>
+  <button id="conn" class="btn abs off" title="Connect Sphero">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0"/><path d="M12 12c0-3 2-5 4-5s4 2 4 5-3 8-8 8-8-4-8-8 3-9 9-9"/></svg>
+  </button>
+  <div id="coins" class="abs"><small>●</small><span id="coinNum">0</span></div>
+
+  <!-- aim + settings -->
+  <button id="aim" class="btn abs" title="Aim" disabled>
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V4h4M21 8V4h-4M3 16v4h4M21 16v4h-4"/><path d="M8 12h8M8 12l2-2M8 12l2 2M16 12l-2-2M16 12l-2 2"/></svg>
+  </button>
+  <button id="gear" class="btn abs" title="Settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
+  </button>
+
+  <!-- quest slots -->
+  <div id="slots" class="abs" style="left:304px;top:150px;display:flex;flex-direction:column;gap:14px"></div>
+
+  <!-- driving circle -->
+  <div id="pad" class="abs">
+    <svg id="padIcon" class="abs" width="90" height="90" viewBox="0 0 90 90" fill="none" stroke="#0a1450" stroke-width="3">
+      <path d="M45 6l12 16H33zM45 84L33 68h24zM6 45l16-12v24zM84 45L68 33v24z" fill="#0a1450"/>
+      <rect x="28" y="36" width="34" height="18" rx="9" fill="#1f6bff" stroke="#0a1450"/>
+    </svg>
+    <div id="padArrow" class="abs" hidden></div>
+    <div id="knob"></div>
+    <div id="padMsg" class="abs"></div>
+  </div>
+
+  <!-- palette (ball colour) -->
+  <label id="palette" class="btn abs" title="Ball colour">
+    <span style="font-size:26px">🎨</span>
+    <input type="color" id="colBase" value="#2f6bff">
+  </label>
+
+  <!-- boost -->
+  <div id="boost" class="abs" title="Hold for speed boost (Shift)">
+    <div id="boostIc" class="abs">⚡</div>
+    <div id="boostBar" class="abs"><div id="boostFill"></div></div>
+    <div id="boostPct" class="abs">100%</div>
+  </div>
+
+  <!-- emotes -->
+  <button id="emoteSel" class="btn abs" title="Play your emote (E)"><span class="ic">😄</span><span class="nm">Happy</span></button>
+  <button id="emoteMenu" class="btn abs" title="Emote menu">
+    <svg viewBox="0 0 24 24" fill="#fff"><circle cx="6" cy="6" r="2.4"/><circle cx="12" cy="6" r="2.4"/><circle cx="18" cy="6" r="2.4"/><circle cx="6" cy="14" r="2.4"/><circle cx="12" cy="14" r="2.4"/><circle cx="18" cy="14" r="2.4"/></svg>
+  </button>
+
+  <!-- bottom-left -->
+  <button id="spin" class="btn abs" title="Spin on the spot">↻</button>
+  <div id="turtle" class="abs">🐢</div>
+  <div id="speedWrap" class="abs"><input type="range" id="rngSpeed" min="10" max="100" value="50"></div>
+  <div id="speedLbl" class="abs"><span id="spdPct">50</span> %</div>
+  <div id="rabbit" class="btn abs" style="cursor:default">🐇</div>
+
+  <div id="support"></div>
+
+  <!-- panels -->
+  <div id="pEmotes" class="panel"><button class="btn x" data-close>✕</button>
+    <h3>Emotes</h3><div class="dim" style="font-size:11px;margin-bottom:6px;color:#8f9ad0">Tap an emote to select it. Locked emotes can be bought with coins.</div>
+    <div id="egrid" class="egrid"></div></div>
+  <div id="pQuests" class="panel"><button class="btn x" data-close>✕</button>
+    <h3>Quests</h3><div id="qlist"></div></div>
+  <div id="pSettings" class="panel"><button class="btn x" data-close>✕</button>
+    <h3>Settings</h3>
+    <div class="row">Name <input type="text" id="inName" maxlength="14" size="12"></div>
+    <label class="row"><input type="checkbox" id="chkMove" checked> Allow small nudges in emotes (Dance)</label>
+    <div class="row">Drive packet routing
+      <select id="selRoute"><option value="none">standard</option><option value="12">with routing ids</option></select></div>
+    <div class="row"><button class="pb" id="btnSleep" disabled>Sleep &amp; disconnect</button>
+      <button class="pb" id="btnReset">Reset progress</button></div>
+    <pre id="log"></pre></div>
+
+  <div id="toast"></div>
+</div>
+
+<script>
+/* =====================================================================
+   SPHERO QUEST CLASSIC - a remake of the old Sphero driving app screen,
+   for the Sphero Mini, over Web Bluetooth (Chrome or Edge on a computer).
+
+   Close the phone app and any Python scripts first: the Mini allows only
+   one connection at a time. Progress is saved in this browser.
+
+   Controls
+     Drag the blue circle or W A S D  = drive
+     Hold the lightning bar / Shift   = speed boost
+     E                                = play your selected emote
+     Space                            = stop
+   ===================================================================== */
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ---- fit the 500x375 screen to the window ----
+function fit() {
+  const s = Math.min(innerWidth / 500, innerHeight / 375) * 0.98;
+  $("stage").style.transform = `translate(-50%, -50%) scale(${s})`;
+}
+addEventListener("resize", fit);
+fit();
+
+// ---- log + toast ----
+function log(msg) {
+  const el = $("log");
+  el.textContent += `[${new Date().toLocaleTimeString()}] ${msg}\n`;
+  el.scrollTop = el.scrollHeight;
+  console.log(msg);
+}
+let toastTimer = null;
+function toast(msg, ms = 3000) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), ms);
+}
+
+if (!navigator.bluetooth) {
+  $("support").textContent =
+    "No Web Bluetooth here. Use Chrome or Edge on a computer. If Connect does nothing when opened as a file, " +
+    "run: python -m http.server 8000 and open http://localhost:8000/";
+  $("conn").disabled = true;
+}
+
+// ---------------------------------------------------------------------
+// SPHERO MINI BLUETOOTH PROTOCOL
+// ---------------------------------------------------------------------
+const SVC_API    = "00010001-574f-4f20-5370-6865726f2121";
+const SVC_AUX    = "00020001-574f-4f20-5370-6865726f2121";
+const CH_API     = "00010002-574f-4f20-5370-6865726f2121";
+const CH_SUBS    = "00020003-574f-4f20-5370-6865726f2121";
+const CH_ANTIDOS = "00020005-574f-4f20-5370-6865726f2121";
+
+const SOP = 0x8d, EOP = 0xd8, ESC = 0xab;
+let seqCounter = 0;
+const nextSeq = () => (seqCounter++ & 0xff);
+
+// [SOP, flags, (target, source), device id, command id, seq, ...data, checksum, EOP]
+function buildPacket(did, cid, data = [], opts = {}) {
+  let flags = 0x0a;
+  const body = [];
+  if (opts.target !== undefined) { flags |= 0x30; body.push(opts.target, 0x01); }
+  body.push(did, cid, nextSeq(), ...data);
+  const all = [flags, ...body];
+  let sum = 0;
+  for (const b of all) sum += b;
+  const checksum = (~sum) & 0xff;
+  const out = [SOP];
+  for (const b of [...all, checksum]) {
+    if (b === ESC) out.push(ESC, 0x23);
+    else if (b === SOP) out.push(ESC, 0x05);
+    else if (b === EOP) out.push(ESC, 0x50);
+    else out.push(b);
+  }
+  out.push(EOP);
+  return new Uint8Array(out);
+}
+
+class PacketParser {
+  constructor(onPacket) { this.onPacket = onPacket; this.buf = []; this.active = false; this.esc = false; }
+  push(bytes) {
+    for (const b of bytes) {
+      if (b === SOP) { this.buf = []; this.active = true; this.esc = false; continue; }
+      if (!this.active) continue;
+      if (b === EOP) { this.active = false; this.finish(); continue; }
+      if (this.esc) {
+        this.esc = false;
+        this.buf.push(b === 0x23 ? ESC : b === 0x05 ? SOP : b === 0x50 ? EOP : b);
+        continue;
+      }
+      if (b === ESC) { this.esc = true; continue; }
+      this.buf.push(b);
+    }
+  }
+  finish() {
+    const p = this.buf;
+    if (p.length < 5) return;
+    const flags = p[0];
+    let i = 1;
+    if (flags & 0x10) i++;
+    if (flags & 0x20) i++;
+    const did = p[i++], cid = p[i++];
+    i++;                                   // sequence number
+    let err = 0;
+    if (flags & 0x01) err = p[i++];
+    this.onPacket({ did, cid, err });
+  }
+}
+
+const sphero = { device: null, apiChar: null, antiChar: null, connected: false, name: "", keepAlive: null };
+
+let writeChain = Promise.resolve();
+function bleWrite(char, bytes) {
+  writeChain = writeChain.then(async () => {
+    try {
+      if (char.properties.writeWithoutResponse && char.writeValueWithoutResponse) await char.writeValueWithoutResponse(bytes);
+      else if (char.writeValueWithResponse) await char.writeValueWithResponse(bytes);
+      else await char.writeValue(bytes);
+    } catch (e) { log("Write failed: " + e.message); }
+  });
+  return writeChain;
+}
+function sendCmd(did, cid, data = [], opts = {}) {
+  if (!sphero.apiChar) return Promise.resolve();
+  return bleWrite(sphero.apiChar, buildPacket(did, cid, data, opts));
+}
+async function findChar(services, uuid) {
+  for (const s of services) {
+    try { return await s.getCharacteristic(uuid); } catch (e) { /* next */ }
+  }
+  throw new Error("Characteristic " + uuid + " not found");
+}
+const routing = () => ($("selRoute").value === "12" ? { target: 0x12 } : {});
+
+// ---- LED ----
+let ledNow = [47, 107, 255];
+function setLed(r, g, b) {
+  r = clamp(Math.round(r), 0, 255); g = clamp(Math.round(g), 0, 255); b = clamp(Math.round(b), 0, 255);
+  ledNow = [r, g, b];
+  return sendCmd(0x1a, 0x0e, [0x00, 0x7e, r, g, b, r, g, b]);
+}
+const hexToRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const baseColor = () => hexToRgb($("colBase").value);
+function hsl(h, s = 1, l = 0.5) {
+  h = ((h % 360) + 360) % 360;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+}
+
+// ---- driving: heading 0-359 from your "forward"; speed 0 turns on the spot ----
+const drv = { speed: 0, heading: 0 };
+function drive(speed, heading) {
+  speed = clamp(Math.round(speed), 0, 255);
+  heading = ((Math.round(heading) % 360) + 360) % 360;
+  drv.speed = speed;
+  drv.heading = heading;
+  $("padArrow").style.transform = `rotate(${heading}deg)`;
+  return sendCmd(0x16, 0x07, [speed, (heading >> 8) & 0xff, heading & 0xff, 0x00], routing());
+}
+
+let replyLogs = 0;
+const parser = new PacketParser(p => {
+  if (replyLogs < 10 || p.err) {
+    replyLogs++;
+    log(`reply: did=${p.did.toString(16)} cid=${p.cid.toString(16)} err=${p.err}`);
+  }
+});
+
+async function connectSphero() {
+  log("Pick your Sphero Mini (name starts with SM-) in the popup...");
+  const device = await navigator.bluetooth.requestDevice({
+    filters: [{ services: [SVC_API] }, { namePrefix: "SM-" }],
+    optionalServices: [SVC_API, SVC_AUX],
+  });
+  sphero.device = device;
+  sphero.name = device.name || "Sphero";
+  device.addEventListener("gattserverdisconnected", onDisconnected);
+
+  log("Connecting to " + sphero.name + "...");
+  const server = await device.gatt.connect();
+  const svcApi = await server.getPrimaryService(SVC_API);
+  let svcAux = null;
+  try { svcAux = await server.getPrimaryService(SVC_AUX); } catch (e) { /* optional */ }
+  const services = svcAux ? [svcApi, svcAux] : [svcApi];
+
+  sphero.apiChar = await findChar(services, CH_API);
+  sphero.antiChar = await findChar(services, CH_ANTIDOS);
+
+  await bleWrite(sphero.antiChar, new TextEncoder().encode("usetheforce...band"));
+  log("Handshake sent.");
+
+  sphero.apiChar.addEventListener("characteristicvaluechanged", ev => parser.push(new Uint8Array(ev.target.value.buffer)));
+  await sphero.apiChar.startNotifications();
+  try { (await findChar(services, CH_SUBS)).startNotifications(); } catch (e) { /* optional */ }
+
+  sphero.connected = true;
+  replyLogs = 0;
+  await sleep(250);
+  await sendCmd(0x13, 0x0d);        // wake
+  await sleep(400);
+  drv.heading = 0;
+  setLed(...baseColor());
+  log("Connected and awake.");
+
+  clearInterval(sphero.keepAlive);   // re-sending the colour keeps the Mini awake
+  sphero.keepAlive = setInterval(() => { if (!aiming) setLed(...ledNow); }, 4000);
+}
+
+function onDisconnected() {
+  sphero.connected = false;
+  clearInterval(sphero.keepAlive);
+  cancelFlag = true;
+  log("Sphero disconnected.");
+  refreshUi();
+}
+
+async function sleepAndDisconnect() {
+  if (sphero.connected) {
+    cancelFlag = true;
+    for (const cid of [0x04, 0x03, 0x01]) { await sendCmd(0x13, cid); await sleep(120); }
+    await sleep(200);
+  }
+  if (sphero.device && sphero.device.gatt.connected) sphero.device.gatt.disconnect();
+}
+
+// ---------------------------------------------------------------------
+// PROGRESS: XP, LEVELS, COINS, QUESTS
+// ---------------------------------------------------------------------
+const SAVE_KEY = "spheroQuestClassic_v1";
+const LEVEL_XP = [0, 100, 300, 600, 1000];
+const MAX_LEVEL = LEVEL_XP.length;
+const TICKS = 12;
+
+const freshSave = () => ({
+  xp: 0, coins: 0, done: {}, owned: {}, selected: "hello", name: "stevo", speedPct: 50, color: "#2f6bff",
+  stats: { drive: 0, fast: 0, turn: 0, emotes: 0, connects: 0, distinct: [] },
+});
+let save = freshSave();
+try {
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (raw) {
+    const s = JSON.parse(raw);
+    save = { ...freshSave(), ...s, stats: { ...freshSave().stats, ...(s.stats || {}) } };
+  }
+} catch (e) { /* storage unavailable: progress just won't be kept */ }
+function saveNow() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
+
+function levelOf(xp) { let l = 1; for (let i = 0; i < LEVEL_XP.length; i++) if (xp >= LEVEL_XP[i]) l = i + 1; return l; }
+const level = () => levelOf(save.xp);
+
+function reward(xp, why) {
+  const before = level();
+  save.xp += xp;
+  save.coins += xp;
+  const after = level();
+  toast(`+${xp} XP  +${xp} coins   ${why}`);
+  if (after > before) {
+    const names = EMOTES.filter(e => e.level > before && e.level <= after).map(e => e.name);
+    setTimeout(() => toast(`LEVEL ${after}!  Unlocked: ${names.join(", ")}`, 4200), 1400);
+  }
+  saveNow();
+  refreshUi();
+}
+
+const QUESTS = [
+  { id: "connect", title: "Say hello",      desc: "Connect your Sphero",           stat: "connects", target: 1,    xp: 20 },
+  { id: "d10",     title: "First roll",     desc: "Drive for 10 seconds",          stat: "drive",    target: 10,   xp: 30 },
+  { id: "turn1",   title: "Wiggle room",    desc: "Change direction 720 degrees",  stat: "turn",     target: 720,  xp: 40 },
+  { id: "e3",      title: "Feeling it",     desc: "Play 3 emotes",                 stat: "emotes",   target: 3,    xp: 30 },
+  { id: "d60",     title: "Road trip",      desc: "Drive for 1 minute",            stat: "drive",    target: 60,   xp: 60 },
+  { id: "fast5",   title: "Need for speed", desc: "Drive fast for 5 seconds",      stat: "fast",     target: 5,    xp: 40 },
+  { id: "dis4",    title: "Expressive",     desc: "Play 4 different emotes",       stat: "distinct", target: 4,    xp: 60 },
+  { id: "e10",     title: "Showtime",       desc: "Play 10 emotes",                stat: "emotes",   target: 10,   xp: 60 },
+  { id: "d180",    title: "Long haul",      desc: "Drive for 3 minutes",           stat: "drive",    target: 180,  xp: 120 },
+  { id: "turn2",   title: "Dizzy",          desc: "Change direction 3600 degrees", stat: "turn",     target: 3600, xp: 100 },
+  { id: "fast30",  title: "Speed demon",    desc: "Drive fast for 30 seconds",     stat: "fast",     target: 30,   xp: 100 },
+  { id: "dis8",    title: "Full range",     desc: "Play 8 different emotes",       stat: "distinct", target: 8,    xp: 150 },
+  { id: "e25",     title: "Performer",      desc: "Play 25 emotes",                stat: "emotes",   target: 25,   xp: 120 },
+  { id: "d600",    title: "Marathon",       desc: "Drive for 10 minutes",          stat: "drive",    target: 600,  xp: 250 },
+];
+const statValue = q => (q.stat === "distinct" ? save.stats.distinct.length : save.stats[q.stat]);
+const questFrac = q => Math.min(1, statValue(q) / q.target);
+
+function checkQuests() {
+  for (const q of QUESTS) {
+    if (!save.done[q.id] && statValue(q) >= q.target) {
+      save.done[q.id] = true;
+      reward(q.xp, "Quest: " + q.title);
+    }
+  }
+}
+function fmtProgress(q) {
+  const v = Math.min(statValue(q), q.target);
+  if (q.stat === "drive" || q.stat === "fast") return `${Math.floor(v)}/${q.target} s`;
+  if (q.stat === "turn") return `${Math.floor(v)}/${q.target}°`;
+  return `${Math.floor(v)}/${q.target}`;
+}
+
+// ---------------------------------------------------------------------
+// EMOTES (the Mini has one colour LED and no screen: light shows + turns on the spot)
+// ---------------------------------------------------------------------
+const CANCEL = Symbol("cancel");
+let cancelFlag = false, emoteBusy = false;
+
+async function wait(ms) {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    if (cancelFlag) throw CANCEL;
+    await sleep(Math.min(25, Math.max(1, end - performance.now())));
+  }
+}
+const led = (r, g, b) => setLed(r, g, b);
+const turnTo = h => drive(0, h);
+
+const EMOTES = [
+  { id: "hello", name: "Hello", icon: "👋", level: 1, desc: "Blinks hello and waves", run: async () => {
+      const h0 = drv.heading;
+      for (let i = 0; i < 3; i++) { led(90, 170, 255); await wait(160); led(0, 0, 0); await wait(130); }
+      led(90, 170, 255);
+      await turnTo(h0 + 25); await wait(230);
+      await turnTo(h0 - 25); await wait(230);
+      await turnTo(h0);      await wait(150);
+  } },
+  { id: "happy", name: "Happy", icon: "😄", level: 1, desc: "Glowing green wiggles", run: async () => {
+      const h0 = drv.heading;
+      for (let i = 0; i < 3; i++) {
+        await turnTo(h0 + (i % 2 ? -35 : 35));
+        for (let s = 0; s <= 10; s++) { const b = Math.sin((s / 10) * Math.PI); led(40 * b, 255 * b, 90 * b); await wait(45); }
+      }
+      await turnTo(h0);
+  } },
+  { id: "spin", name: "Spin", icon: "🌀", level: 2, desc: "A full colourful spin", run: async () => {
+      const h0 = drv.heading;
+      for (let i = 1; i <= 12; i++) { led(...hsl(i * 30)); await turnTo(h0 + i * 30); await wait(95); }
+      await turnTo(h0);
+  } },
+  { id: "sad", name: "Sad", icon: "😢", level: 2, desc: "Droopy blue fade", run: async () => {
+      const h0 = drv.heading;
+      await turnTo(h0 - 25);
+      for (let s = 0; s <= 20; s++) { const b = 0.5 - 0.35 * (s / 20); led(0, 120 * b, 510 * b); await wait(80); }
+      await wait(300);
+      await turnTo(h0);
+  } },
+  { id: "excited", name: "Excited", icon: "🤩", level: 3, desc: "Rainbow and quick shimmies", run: async () => {
+      const h0 = drv.heading;
+      for (let i = 0; i < 16; i++) { led(...hsl(i * 45)); await turnTo(h0 + (i % 2 ? 35 : -35)); await wait(110); }
+      await turnTo(h0);
+  } },
+  { id: "angry", name: "Angry", icon: "😠", level: 3, desc: "Red flashes and shaking", run: async () => {
+      const h0 = drv.heading;
+      for (let i = 0; i < 8; i++) {
+        led(255, 0, 0); await turnTo(h0 + (i % 2 ? 20 : -20)); await wait(90);
+        led(60, 0, 0); await wait(90);
+      }
+      await turnTo(h0);
+  } },
+  { id: "dance", name: "Dance", icon: "💃", level: 4, desc: "Colour beats and little steps", run: async () => {
+      const h0 = drv.heading;
+      const step = $("chkMove").checked ? 55 : 0;
+      for (let i = 0; i < 4; i++) {
+        const h = h0 + i * 90;
+        led(...hsl(i * 90));
+        await turnTo(h);            await wait(200);
+        await drive(step, h);       await wait(220);
+        await drive(0, h);          await wait(120);
+        await drive(step, h + 180); await wait(220);
+        await drive(0, h);          await wait(150);
+      }
+      await turnTo(h0);
+  } },
+  { id: "sleepy", name: "Sleepy", icon: "😴", level: 4, desc: "Warm glow that fades out", run: async () => {
+      const h0 = drv.heading;
+      await turnTo(h0 + 15);
+      for (let s = 0; s <= 30; s++) { const b = 1 - s / 30; led(255 * b, 170 * b, 40 * b); await wait(100); }
+      await wait(400);
+      await turnTo(h0);
+  } },
+  { id: "rainbow", name: "Rainbow", icon: "🌈", level: 5, desc: "Smooth colour sweep", run: async () => {
+      for (let i = 0; i < 100; i++) { led(...hsl(i * 7.2)); await wait(50); }
+  } },
+  { id: "fireworks", name: "Fireworks", icon: "🎆", level: 5, desc: "Bursts of colour all around", run: async () => {
+      const h0 = drv.heading;
+      for (let i = 0; i < 12; i++) {
+        await turnTo(h0 + i * 30);
+        led(255, 255, 255); await wait(70);
+        led(...hsl(Math.random() * 360)); await wait(180);
+        led(0, 0, 0); await wait(80);
+      }
+      await turnTo(h0);
+  } },
+];
+const emoteById = id => EMOTES.find(e => e.id === id);
+const emotePrice = e => 60 * (e.level - 1);
+const emoteUnlocked = e => level() >= e.level || !!save.owned[e.id];
+
+async function runEmote(e) {
+  if (!sphero.connected) { toast("Connect your Sphero first (the swirl button)"); return; }
+  if (!emoteUnlocked(e)) { toast(`${e.name} unlocks at level ${e.level}`); return; }
+  if (emoteBusy || aiming) return;
+  emoteBusy = true;
+  cancelFlag = false;
+  moving = false; idleTicks = 99; boosting = false;
+  await drive(0, drv.heading);
+  let finished = false;
+  try { await e.run(); finished = true; }
+  catch (err) { if (err !== CANCEL) log("Emote error: " + err); }
+  finally {
+    await drive(0, drv.heading);
+    setLed(...baseColor());
+    emoteBusy = false;
+  }
+  if (finished) {
+    save.stats.emotes++;
+    if (!save.stats.distinct.includes(e.id)) save.stats.distinct.push(e.id);
+    checkQuests();
+    saveNow();
+    refreshUi();
+  }
+}
+
+// quick spin button: one turn on the spot, no light show, not counted for quests
+async function quickSpin() {
+  if (!sphero.connected || emoteBusy || aiming) return;
+  emoteBusy = true; cancelFlag = false;
+  moving = false; idleTicks = 99;
+  const h0 = drv.heading;
+  try { for (let i = 1; i <= 12; i++) { await turnTo(h0 + i * 30); await wait(80); } }
+  catch (err) { if (err !== CANCEL) log("Spin error: " + err); }
+  finally { await drive(0, h0); emoteBusy = false; }
+}
+
+// ---------------------------------------------------------------------
+// DRIVING INPUT: the blue circle, W A S D, boost
+// ---------------------------------------------------------------------
+const joy = { active: false, x: 0, y: 0 };
+const keys = {};
+let aiming = false;
+let moving = false, idleTicks = 99, prevHeading = null;
+let boost = 100, boosting = false, coinAccum = 0;
+
+const speedBase = () => 30 + (parseInt($("rngSpeed").value, 10) / 100) * 120;   // 30..150
+
+const padEl = $("pad"), knobEl = $("knob");
+let aimSent = 0;
+function padMove(ev) {
+  const r = padEl.getBoundingClientRect();
+  let x = (ev.clientX - (r.left + r.width / 2)) / (r.width / 2);
+  let y = (ev.clientY - (r.top + r.height / 2)) / (r.height / 2);
+  const m = Math.hypot(x, y);
+  if (m > 1) { x /= m; y /= m; }
+  joy.x = x; joy.y = y;
+  knobEl.style.left = (82 + x * 80) + "px";
+  knobEl.style.top = (82 + y * 80) + "px";
+  if (aiming && m > 0.25 && performance.now() - aimSent > 80) {     // in aim mode the circle is a dial
+    aimSent = performance.now();
+    drive(0, (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360);
+  }
+}
+function padEnd() {
+  joy.active = false; joy.x = 0; joy.y = 0;
+  padEl.classList.remove("active");
+  knobEl.style.left = "82px"; knobEl.style.top = "82px";
+}
+padEl.addEventListener("pointerdown", ev => { joy.active = true; padEl.classList.add("active"); padEl.setPointerCapture(ev.pointerId); padMove(ev); });
+padEl.addEventListener("pointermove", ev => { if (joy.active) padMove(ev); });
+padEl.addEventListener("pointerup", padEnd);
+padEl.addEventListener("pointercancel", padEnd);
+
+const boostEl = $("boost");
+const setBoost = on => { boosting = on; boostEl.classList.toggle("hold", on); };
+boostEl.addEventListener("pointerdown", ev => { boostEl.setPointerCapture(ev.pointerId); setBoost(true); });
+boostEl.addEventListener("pointerup", () => setBoost(false));
+boostEl.addEventListener("pointercancel", () => setBoost(false));
+
+addEventListener("keydown", ev => {
+  if (ev.target && /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName) && ev.target.type !== "range") return;
+  if (ev.code === "Space") { ev.preventDefault(); emergencyStop(); return; }
+  if (ev.code === "ShiftLeft" || ev.code === "ShiftRight") setBoost(true);
+  if (ev.code === "KeyE" && !keys.KeyE) runEmote(emoteById(save.selected));
+  keys[ev.code] = true;
+});
+addEventListener("keyup", ev => {
+  keys[ev.code] = false;
+  if (ev.code === "ShiftLeft" || ev.code === "ShiftRight") setBoost(false);
+});
+addEventListener("blur", () => { for (const k in keys) keys[k] = false; padEnd(); setBoost(false); });
+
+function inputVector() {
+  if (joy.active) return { x: joy.x, y: joy.y };
+  let x = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  let y = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
+  const m = Math.hypot(x, y);
+  if (m > 0) { x /= m; y /= m; }
+  return { x, y };
+}
+function emergencyStop() {
+  cancelFlag = true;
+  moving = false; idleTicks = 99;
+  if (sphero.connected) drive(0, drv.heading);
+}
+
+setInterval(() => {
+  if (!sphero.connected || emoteBusy || aiming) return;
+  const v = inputVector();
+  const mag = Math.min(1, Math.hypot(v.x, v.y));
+  const wantBoost = boosting && boost > 5;
+  if (mag > 0.15) {
+    const heading = (Math.atan2(v.x, -v.y) * 180 / Math.PI + 360) % 360;
+    let speed = Math.max(30, mag * speedBase());
+    if (wantBoost) speed = Math.min(255, speed * 1.7);
+    if (prevHeading !== null) save.stats.turn += Math.abs(((heading - prevHeading + 540) % 360) - 180);
+    prevHeading = heading;
+    drive(speed, heading);
+    moving = true; idleTicks = 0;
+    save.stats.drive += 0.1;
+    if (speed >= 120) save.stats.fast += 0.1;
+    coinAccum += 0.1;
+    if (coinAccum >= 10) { coinAccum -= 10; save.coins += 1; }
+    if (wantBoost) boost = Math.max(0, boost - 2.5);
+  } else {
+    prevHeading = null;
+    if (idleTicks < 3) { drive(0, drv.heading); idleTicks++; }
+    moving = false;
+  }
+  if (!(wantBoost && moving)) boost = Math.min(100, boost + 1.2);
+}, 100);
+
+setInterval(() => { if (sphero.connected) checkQuests(); refreshUi(); saveNow(); }, 1000);
+
+// ---------------------------------------------------------------------
+// AIMING: pick which way is "forward" (the blue circle becomes a dial)
+// ---------------------------------------------------------------------
+async function toggleAim() {
+  if (!sphero.connected || emoteBusy) return;
+  if (!aiming) {
+    aiming = true;
+    moving = false; idleTicks = 99;
+    await drive(0, drv.heading);
+    await sendCmd(0x1a, 0x0e, [0x00, 0x0f, 0x00, 0x00, 0x00, 0x00]);   // main light off
+    await sendCmd(0x1a, 0x0e, [0x00, 0x01, 0xff]);                      // back light on
+  } else {
+    await sendCmd(0x1a, 0x0e, [0x00, 0x0f, 0x00, 0x00, 0x00, 0x00]);
+    await sendCmd(0x16, 0x06, []);                                      // this direction is now heading 0
+    drv.heading = 0;
+    aiming = false;
+    setLed(...baseColor());
+    toast("Forward set. Drive away from the back light.");
+  }
+  refreshUi();
+}
+
+// ---------------------------------------------------------------------
+// SCREEN
+// ---------------------------------------------------------------------
+// level ticks
+for (let i = 0; i < TICKS; i++) {
+  const s = document.createElement("span");
+  s.style.height = (14 + i * 2) + "px";
+  $("ticks").appendChild(s);
+}
+// quest slots
+for (let i = 0; i < 3; i++) {
+  const d = document.createElement("div");
+  d.className = "slot";
+  d.addEventListener("click", () => openPanel("pQuests"));
+  $("slots").appendChild(d);
+}
+
+function openPanel(id) {
+  for (const p of document.querySelectorAll(".panel")) p.classList.toggle("open", p.id === id);
+  shownEmotes = ""; shownQuests = "";
+  refreshUi();
+}
+function closePanels() { for (const p of document.querySelectorAll(".panel")) p.classList.remove("open"); }
+for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("click", closePanels);
+
+let shownEmotes = "", shownQuests = "";
+
+function refreshUi() {
+  const lv = level();
+  $("lvlNum").textContent = lv;
+  $("coinNum").textContent = Math.floor(save.coins);
+  $("name").textContent = save.name;
+  $("conn").className = "btn abs " + (sphero.connected ? "on" : "off");
+  $("aim").disabled = !sphero.connected;
+  $("aim").classList.toggle("on", aiming);
+  $("btnSleep").disabled = !sphero.connected;
+
+  // level ticks + text
+  const frac = lv >= MAX_LEVEL ? 1 : (save.xp - LEVEL_XP[lv - 1]) / (LEVEL_XP[lv] - LEVEL_XP[lv - 1]);
+  const lit = Math.floor(frac * TICKS + 1e-9);
+  [...$("ticks").children].forEach((t, i) => t.classList.toggle("on", i < lit || lv >= MAX_LEVEL));
+  $("lvlTxt").textContent = lv >= MAX_LEVEL ? `${save.xp} XP · max level` : `${save.xp} / ${LEVEL_XP[lv]} XP`;
+
+  // boost
+  $("boostFill").style.height = boost + "%";
+  $("boostPct").textContent = Math.round(boost) + "%";
+
+  // speed label
+  $("spdPct").textContent = $("rngSpeed").value;
+
+  // selected emote
+  const sel = emoteById(save.selected);
+  $("emoteSel").querySelector(".ic").textContent = emoteUnlocked(sel) ? sel.icon : "🔒";
+  $("emoteSel").querySelector(".nm").textContent = sel.name;
+
+  // pad message
+  $("padArrow").hidden = !aiming;
+  $("padIcon").style.opacity = aiming ? 0.25 : 0.85;
+  $("padMsg").textContent = !sphero.connected ? "Tap the swirl (top right) to connect"
+    : aiming ? "Drag to turn the ball until its back light faces you, then tap the aim button again"
+    : "";
+
+  // quest slots: the first three unfinished quests
+  const open = QUESTS.filter(q => !save.done[q.id]).slice(0, 3);
+  [...$("slots").children].forEach((s, i) => {
+    const q = open[i];
+    s.classList.toggle("empty", !q);
+    s.classList.toggle("done", false);
+    s.style.setProperty("--p", q ? (questFrac(q) * 100) + "%" : "0%");
+    s.title = q ? `${q.title}: ${q.desc} (${fmtProgress(q)})` : "All quests done";
+  });
+
+  // emote panel
+  if ($("pEmotes").classList.contains("open")) {
+    const html = EMOTES.map(e => {
+      const ok = emoteUnlocked(e);
+      const lock = ok ? e.desc : (level() >= e.level ? e.desc : `Level ${e.level} · ● ${emotePrice(e)}`);
+      return `<button class="btn ecard ${ok ? "" : "locked"} ${save.selected === e.id ? "sel" : ""}" data-e="${e.id}">` +
+        `<span class="ic">${ok ? e.icon : "🔒"}</span><span class="nm">${e.name}</span><span class="ds">${lock}</span></button>`;
+    }).join("");
+    if (html !== shownEmotes) {
+      shownEmotes = html;
+      $("egrid").innerHTML = html;
+      for (const b of $("egrid").children) b.addEventListener("click", () => pickEmote(emoteById(b.dataset.e)));
+    }
+  }
+  // quest panel
+  if ($("pQuests").classList.contains("open")) {
+    const html = QUESTS.map(q => {
+      const done = !!save.done[q.id];
+      return `<div class="q ${done ? "done" : ""}"><div class="t"><span>${done ? "✓ " : ""}${q.title}</span><span style="color:#ffd54a">+${q.xp} XP · +${q.xp} ●</span></div>` +
+        `<div class="d">${q.desc} · ${done ? "done" : fmtProgress(q)}</div>` +
+        `<div class="b"><div style="width:${questFrac(q) * 100}%"></div></div></div>`;
+    }).join("");
+    if (html !== shownQuests) { shownQuests = html; $("qlist").innerHTML = html; }
+  }
+}
+
+function pickEmote(e) {
+  if (emoteUnlocked(e)) {
+    save.selected = e.id;
+    saveNow();
+    closePanels();
+    refreshUi();
+    return;
+  }
+  const price = emotePrice(e);
+  if (save.coins >= price) {
+    if (confirm(`Buy ${e.name} for ${price} coins?`)) {
+      save.coins -= price;
+      save.owned[e.id] = true;
+      save.selected = e.id;
+      saveNow();
+      toast(`${e.name} unlocked!`);
+      closePanels();
+      refreshUi();
+    }
+  } else {
+    toast(`${e.name} unlocks at level ${e.level}, or costs ${price} coins (you have ${Math.floor(save.coins)})`);
+  }
+}
+
+// ---------------------------------------------------------------------
+// BUTTONS
+// ---------------------------------------------------------------------
+$("conn").addEventListener("click", async () => {
+  try {
+    if (sphero.device && sphero.device.gatt.connected) sphero.device.gatt.disconnect();
+    await sleep(200);
+    await connectSphero();
+    save.stats.connects++;
+    checkQuests();
+    saveNow();
+    refreshUi();
+  } catch (e) {
+    log("Connect failed: " + e.message);
+    toast("Connect failed: " + e.message);
+  }
+});
+$("aim").addEventListener("click", toggleAim);
+$("gear").addEventListener("click", () => openPanel("pSettings"));
+$("emoteMenu").addEventListener("click", () => openPanel("pEmotes"));
+$("emoteSel").addEventListener("click", () => runEmote(emoteById(save.selected)));
+$("spin").addEventListener("click", quickSpin);
+$("btnSleep").addEventListener("click", async () => { await sleepAndDisconnect(); refreshUi(); });
+$("rngSpeed").addEventListener("input", e => { save.speedPct = parseInt(e.target.value, 10); refreshUi(); });
+$("colBase").addEventListener("input", e => {
+  save.color = e.target.value;
+  if (!emoteBusy && !aiming) setLed(...baseColor());
+});
+$("inName").addEventListener("input", e => { save.name = e.target.value.trim() || "Player"; refreshUi(); });
+$("btnReset").addEventListener("click", () => {
+  if (confirm("Reset all XP, coins and quests?")) {
+    const keep = { name: save.name, color: save.color, speedPct: save.speedPct };
+    save = { ...freshSave(), ...keep };
+    saveNow();
+    shownEmotes = ""; shownQuests = "";
+    refreshUi();
+    toast("Progress reset");
+  }
+});
+
+// restore saved settings
+$("rngSpeed").value = save.speedPct;
+$("colBase").value = save.color;
+$("inName").value = save.name;
+refreshUi();
+</script>
+</body>
+</html>
